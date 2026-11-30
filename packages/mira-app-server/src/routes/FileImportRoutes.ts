@@ -131,6 +131,23 @@ async function handleUploadReplaceFile(ctx: FileRouteContext, args: {
     };
     if (uploader) updateData.uploader = uploader;
 
+    // 客户端覆盖保存（如图片裁切）可携带已知元数据补丁（新宽高等），与已有 metadata 合并写入，
+    // 避免依赖 exiftool 重扫；非法 JSON 一律忽略。
+    if (req.body.metadata) {
+        try {
+            const patch = JSON.parse(req.body.metadata);
+            if (patch && typeof patch === 'object' && !Array.isArray(patch)) {
+                let existing: Record<string, any> | undefined;
+                if (typeof existingFile.metadata === 'string' && existingFile.metadata) {
+                    try { existing = JSON.parse(existingFile.metadata); } catch { existing = undefined; }
+                } else if (existingFile.metadata && typeof existingFile.metadata === 'object') {
+                    existing = existingFile.metadata;
+                }
+                updateData.metadata = { ...existing, ...patch };
+            }
+        } catch { /* 忽略非法 metadata JSON */ }
+    }
+
     // 处理物理文件替换
     try {
         const existingFilePath = await library.libraryService.getItemFilePath(existingFile);
@@ -375,6 +392,10 @@ const uploadRoute: FileRouteDef = {
                 existingFile = await library.libraryService.getFile(parseInt(fileId));
                 if (!existingFile) {
                     return res.status(404).send('File to update not found');
+                }
+                // 回收站只读保护：与其他路由一致，recycled 文件禁止替换/更新（覆盖保存、裁切等）
+                if (Number(existingFile.recycled) === 1) {
+                    return res.status(409).json({ code: 409, message: 'Cannot update a recycled file' });
                 }
             } catch (error) {
                 return res.status(400).send('Invalid file ID for update operation');

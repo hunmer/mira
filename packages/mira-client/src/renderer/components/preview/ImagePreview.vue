@@ -22,20 +22,19 @@
 
             <!-- 底部状态栏 -->
             <footer
-              class="flex h-10 flex-shrink-0 items-center justify-between border-t border-border bg-background px-6 text-xs text-muted-foreground">
-              <div class="flex items-center space-x-4">
+              class="flex h-10 flex-shrink-0 items-center justify-between gap-4 border-t border-border bg-background px-6 text-xs text-muted-foreground">
+              <!-- 左侧：全部元信息文本（始终靠左显示） -->
+              <div class="flex min-w-0 items-center space-x-4 truncate">
                 <span>{{ $t('preview.imagePreview.dimensions') }}: {{ controller.currentImage.value?.metadata?.width || 0
                   }}x{{ controller.currentImage.value?.metadata?.height || 0 }}</span>
                 <span>{{ $t('preview.imagePreview.size') }}: {{ formatFileSize(controller.currentImage.value?.size)
                   }}</span>
-              </div>
-              <div class="flex items-center space-x-4">
                 <span>{{ $t('preview.imagePreview.format') }}: {{ getFileFormat(controller.currentImage.value?.name)
                   }}</span>
                 <span>{{ $t('preview.imagePreview.createdAt') }}: {{ formatDate(controller.currentImage.value?.createdAt)
                   }}</span>
               </div>
-              <div class="flex items-center space-x-4">
+              <div class="flex flex-shrink-0 items-center space-x-4">
                 <span>{{ controller.currentImageIndex.value + 1 }} / {{ controller.imageItems.value.length }}</span>
                 <button class="flex h-7 w-7 items-center justify-center rounded-full hover:bg-muted"
                   :disabled="controller.currentImageIndex.value === 0" @click="controller.previousImage">
@@ -115,12 +114,16 @@
           <ImageInfoComponent v-bind="infoBindings" class="h-full" />
         </SheetContent>
       </Sheet>
+
+      <!-- 裁切对话框：确认后替换源文件 -->
+      <ImageCropDialog v-model:open="cropDialogOpen" :image="controller.currentImage.value"
+        :cache-key="controller.imageCacheKey.value" @cropped="handleCropped" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   ResizablePanelGroup,
   ResizablePanel,
@@ -131,6 +134,7 @@ import ImageThumbnailListComponent from '../business/ImageThumbnailListComponent
 import ImageViewerComponent from '../business/ImageViewerComponent.vue'
 import ImageInfoComponent from '../business/ImageInfoComponent.vue'
 import PreviewHeader from './PreviewHeader.vue'
+import ImageCropDialog from './ImageCropDialog.vue'
 import { useImagePreviewController } from '../../controllers/ImagePreviewController'
 import { useCollapsibleSidebar } from '../../composables/useCollapsibleSidebar'
 import { formatBytes as formatFileSize, formatDate } from '@renderer/utils'
@@ -183,6 +187,7 @@ const viewerBindings = computed(() => ({
   onRotateLeft: controller.handleRotateLeft,
   onRotateRight: controller.handleRotateRight,
   onToggleFullscreen: controller.handleToggleFullscreen,
+  onCrop: () => { cropDialogOpen.value = true },
 }))
 const infoBindings = computed(() => ({
   image: controller.currentImage.value,
@@ -197,6 +202,20 @@ const infoBindings = computed(() => ({
 const getFileFormat = (fileName?: string): string => {
   if (!fileName) return 'Unknown'
   return getExtFromName(fileName).toUpperCase() || 'Unknown'
+}
+
+// 裁切：对话框状态 + 确认后本地更新元信息并刷新预览
+const cropDialogOpen = ref(false)
+const handleCropped = (payload: { width: number; height: number; size: number }) => {
+  const image = controller.currentImage.value
+  if (image) {
+    image.size = payload.size
+    if (!image.metadata) image.metadata = {}
+    image.metadata.width = payload.width
+    image.metadata.height = payload.height
+  }
+  // 服务端 file::updated 会异步刷新列表数据；立即 bump 让预览大图加载新内容
+  controller.imageCacheKey.value = Date.now()
 }
 
 // 键盘快捷键支持

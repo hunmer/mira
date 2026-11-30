@@ -75,6 +75,24 @@ export function toCacheBustedFileUrl(path: string | undefined, cacheKey?: string
   return withCacheBust(toFileUrl(path), cacheKey)
 }
 
+/** 可裁切并按原格式回写的图片扩展名（canvas.toBlob 支持的输出格式，与服务端按原名替换对应） */
+const CROPPABLE_IMAGE_OUTPUT: Record<string, { outputType: string; mimeType: string }> = {
+  jpg: { outputType: 'jpeg', mimeType: 'image/jpeg' },
+  jpeg: { outputType: 'jpeg', mimeType: 'image/jpeg' },
+  png: { outputType: 'png', mimeType: 'image/png' },
+  webp: { outputType: 'webp', mimeType: 'image/webp' },
+}
+
+/** 文件是否可裁切（仅限可按原格式无损回写扩展名的图片） */
+export function isCroppableImage(filename?: string): boolean {
+  return Boolean(CROPPABLE_IMAGE_OUTPUT[getFileExtension(filename || '')])
+}
+
+/** 获取裁切输出参数（outputType/mimeType），不可裁切返回 undefined */
+export function getCroppableImageOutput(filename?: string): { outputType: string; mimeType: string } | undefined {
+  return CROPPABLE_IMAGE_OUTPUT[getFileExtension(filename || '')]
+}
+
 export function getPreviewImageSource(image: FileInfo | undefined): string | undefined {
   const extension = getFileExtension(image?.name || '')
   const remoteSource = image?.path || image?.url

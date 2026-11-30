@@ -1,7 +1,7 @@
 <template>
   <header class="flex h-16 flex-shrink-0 items-center justify-between border-b border-border bg-background px-6">
     <div class="flex min-w-0 items-center gap-4">
-      <button v-if="!isTab" class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full hover:bg-muted" :title="$t('preview.previewHeader.back')" @click="goBack">
+      <button v-if="!isTab" type="button" class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full hover:bg-muted" :title="$t('preview.previewHeader.back')" @click="goBack">
         <span class="material-icons text-muted-foreground">arrow_back</span>
       </button>
       <input v-if="renaming" ref="titleInput" v-model="title" :disabled="savingRename"
@@ -66,7 +66,14 @@ const openFormats = computed(() => {
     : []
 })
 
-const goBack = () => window.history.length > 1 ? router.back() : router.push('/')
+const goBack = () => {
+  if (router.options.history.state.back) {
+    router.back()
+    return
+  }
+
+  return router.replace({ name: 'Home' })
+}
 const openWith = async (format: PluginFileFormat) => {
   try {
     if (format.getPreviewUrl) {

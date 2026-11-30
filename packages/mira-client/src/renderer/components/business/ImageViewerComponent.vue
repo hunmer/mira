@@ -95,11 +95,20 @@
       >
         <span class="material-icons text-muted-foreground">flip</span>
       </button>
-      <button 
+      <button
         class="flex h-9 w-9 items-center justify-center rounded-full hover:bg-muted"
         @click="flipVertical"
       >
         <span class="material-icons text-muted-foreground" style="transform: rotate(90deg);">flip</span>
+      </button>
+      <div v-if="canCrop" class="h-6 border-l border-border"></div>
+      <button
+        v-if="canCrop"
+        class="flex h-9 w-9 items-center justify-center rounded-full hover:bg-muted"
+        :title="$t('preview.imagePreview.crop')"
+        @click="emit('crop')"
+      >
+        <span class="material-icons text-muted-foreground">content_cut</span>
       </button>
       <div class="h-6 border-l border-border"></div>
       <button 
@@ -123,7 +132,7 @@ import { ref, watch, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { component as VViewer } from 'v-viewer'
 import StatusImage from '@renderer/components/common/StatusImage.vue'
 import type { FileInfo } from '../../../shared/types'
-import { getCacheBustedPreviewImageSource } from '../../utils/fileUtils'
+import { getCacheBustedPreviewImageSource, isCroppableImage } from '../../utils/fileUtils'
 
 interface Props {
   image?: FileInfo
@@ -137,10 +146,14 @@ interface Emits {
   (e: 'rotate-left'): void
   (e: 'rotate-right'): void
   (e: 'toggle-fullscreen'): void
+  (e: 'crop'): void
 }
 
 const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
+
+// 仅可按原格式回写的图片（jpg/png/webp）且不在回收站时提供裁切
+const canCrop = computed(() => isCroppableImage(props.image?.name) && !props.image?.recycled)
 
 // 本地路径转 file:// URL
 const imageUrl = computed(() => getCacheBustedPreviewImageSource(props.image, props.cacheKey))

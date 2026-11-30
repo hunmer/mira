@@ -62,6 +62,7 @@
     "clsx": "^2.1.1",
     "colorthief": "^2.6.0",
     "cropper-next-vue": "^0.3.1",
+    "cropperjs": "^1.7.0",
     "electron-log": "^5.4.3",
     "electron-updater": "^6.8.3",
     "electron-window-state": "^5.0.3",

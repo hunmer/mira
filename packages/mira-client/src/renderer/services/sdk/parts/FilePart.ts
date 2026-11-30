@@ -359,7 +359,7 @@ export class MiraSDKFilePart extends MiraSDKServiceBase {
     libraryId: string,
     fileId: string,
     content: Blob | string | ArrayBuffer,
-    options?: { name?: string; contentType?: string }
+    options?: { name?: string; contentType?: string; silent?: boolean; metadata?: Record<string, unknown> }
   ): Promise<any> {
     if (!this.client) throw new Error('Not connected to Mira server')
     return await this.client.files().writeFile(libraryId, fileId, content, options)

@@ -43,6 +43,7 @@ const routes: Array<RouteRecordRaw> = [
     component: () => import('../views/FilePreviewView.vue'),
     meta: {
       title: '文件预览',
+      isPreview: true,
       requiresAuth: false,
       icon: 'preview'
     }
@@ -53,6 +54,7 @@ const routes: Array<RouteRecordRaw> = [
     component: () => import('../components/preview/ImagePreview.vue'),
     meta: {
       title: '图片预览',
+      isPreview: true,
       requiresAuth: false,
       icon: 'image',
       transition: ''
@@ -64,6 +66,7 @@ const routes: Array<RouteRecordRaw> = [
     component: () => import('../components/preview/VideoPreview.vue'),
     meta: {
       title: '视频预览',
+      isPreview: true,
       requiresAuth: false,
       icon: 'videocam',
       transition: ''
@@ -194,11 +197,11 @@ router.push = (async (to: RouteLocationRaw & TabNavigationOptions) => {
 }) as typeof router.push
 
 // 全局前置守卫
-router.beforeEach(async (to, _from, next) => {
+router.beforeEach(async (to, from, next) => {
   const authStore = useAuthStore()
   const settingsStore = useSettingsStore()
   const serverListStore = useServerListStore()
-  const { isAppReady, needsInitialization, setAppInitializing, setAppReady } = useAppState()
+  const { isAppReady, routeHandlersRegistered, needsInitialization, setAppInitializing, setAppReady } = useAppState()
   
   // 设置页面标题
   if (to.meta.title) {
@@ -223,8 +226,9 @@ router.beforeEach(async (to, _from, next) => {
     try {
       // 如果应用已就绪，直接通过
       if (isAppReady.value) {
-        // 如果访问的是主页，确保主页数据已初始化
-        if (to.name === 'Home') {
+        // 从预览返回已初始化的缓存主页时，直接恢复当前视图。
+        const returningToCachedHome = from.meta.isPreview === true && routeHandlersRegistered.value
+        if (to.name === 'Home' && !returningToCachedHome) {
           try {
             const homeResult = await initializationService.initializeHomeView()
             

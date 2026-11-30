@@ -214,7 +214,13 @@ export class FileModule {
         libraryId: string,
         fileId: string | number,
         content: Blob | string | ArrayBuffer,
-        options: { name?: string; contentType?: string; silent?: boolean } = {}
+        options: {
+            name?: string;
+            contentType?: string;
+            silent?: boolean;
+            /** 覆盖保存后已知的元数据补丁（如图片裁切后的新宽高），服务端合并写入 */
+            metadata?: Record<string, unknown>;
+        } = {}
     ): Promise<UploadResponse> {
         const blob = content instanceof Blob
             ? content
@@ -229,6 +235,9 @@ export class FileModule {
         formData.append('name', options.name || file.name);
         if (options.silent) {
             formData.append('silent', 'true');
+        }
+        if (options.metadata && typeof options.metadata === 'object') {
+            formData.append('metadata', JSON.stringify(options.metadata));
         }
         return await this.httpClient.upload<UploadResponse>('/api/files/upload', formData);
     }
