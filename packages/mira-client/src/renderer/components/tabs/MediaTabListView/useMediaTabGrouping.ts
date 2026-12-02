@@ -86,7 +86,7 @@ export function useMediaTabGrouping(deps: {
 
   const handleGroupChapterSelect = (_chapter: GroupChapter, index: number) => {
     const target = rootEl()?.querySelector(`[data-media-group-index="${index}"]`)
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    target?.scrollIntoView({ behavior: 'instant', block: 'start' })
   }
 
   return {

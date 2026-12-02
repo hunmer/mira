@@ -1,28 +1,26 @@
 <template>
   <div ref="viewerContainerRef" class="relative flex flex-grow flex-col items-center justify-center w-full">
     <!-- 图片容器 - 使用 VViewer 组件的内嵌模式 -->
-    <div class="flex flex-grow items-center justify-center w-full h-full min-h-[400px]">
-      <VViewer
-        v-if="!error && viewerImageUrl"
-        :key="viewerKey"
-        ref="viewerRef"
-        :options="viewerOptions"
-        class="h-full w-full"
-        @inited="onViewerInited"
+    <div class="relative flex flex-grow items-center justify-center w-full h-full min-h-[400px]">
+      <div
+        v-for="entry in viewerImages"
+        :key="entry.url"
+        class="absolute inset-0"
+        :class="{ invisible: entry === pendingImage }"
       >
-        <template #default>
-          <div class="h-full flex items-center justify-center">
-            <img
-              v-if="image"
-              :src="viewerImageUrl"
-              :alt="image.name"
-              class="hidden max-h-full max-w-full rounded-lg object-contain opacity-0"
-              @load="handleImageLoad"
-              @error="handleImageError"
-            >
-          </div>
-        </template>
-      </VViewer>
+        <VViewer
+          :options="viewerOptions"
+          @inited="onViewerInited(entry, $event)"
+          @viewed="showImage(entry)"
+        >
+          <img
+            :src="entry.url"
+            :alt="entry.name"
+            class="hidden"
+            @error="handleImageError(entry)"
+          >
+        </VViewer>
+      </div>
       
       <!-- 无图片时的占位符 -->
       <div
@@ -35,7 +33,7 @@
 
     <!-- 图片加载状态 -->
     <div 
-      v-if="loading && !viewerInstance"
+      v-if="loading && !displayedImage"
       class="absolute inset-0 flex items-center justify-center bg-background/80"
     >
       <div class="flex flex-col items-center space-y-2">
@@ -128,8 +126,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, computed, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, shallowRef, watch, computed, onMounted, onUnmounted } from 'vue'
 import { component as VViewer } from 'v-viewer'
+import type Viewer from 'viewerjs'
 import StatusImage from '@renderer/components/common/StatusImage.vue'
 import type { FileInfo } from '../../../shared/types'
 import { getCacheBustedPreviewImageSource, isCroppableImage } from '../../utils/fileUtils'
@@ -157,16 +156,25 @@ const canCrop = computed(() => isCroppableImage(props.image?.name) && !props.ima
 
 // 本地路径转 file:// URL
 const imageUrl = computed(() => getCacheBustedPreviewImageSource(props.image, props.cacheKey))
-const viewerImageUrl = ref<string>()
-let imageObjectUrl: string | undefined
-const viewerKey = computed(() => `${props.image?.id || 'empty'}:${imageUrl.value || ''}`)
+type InlineViewer = Viewer & {
+  fulled?: boolean
+  resize?: () => void
+}
 
+interface ViewerImage {
+  url: string
+  name: string
+  viewer?: InlineViewer
+}
 
-// 响应式数据
+const displayedImage = shallowRef<ViewerImage>()
+const pendingImage = shallowRef<ViewerImage>()
+const viewerImages = computed(() => [displayedImage.value, pendingImage.value]
+  .filter((entry): entry is ViewerImage => entry !== undefined))
+
 const loading = ref(false)
 const error = ref(false)
-const viewerRef = ref<any>(null)
-const viewerInstance = ref<any>(null)
+const viewerInstance = shallowRef<InlineViewer>()
 const viewerContainerRef = ref<HTMLElement | null>(null)
 const flipHorizontalState = ref(1) // 1 或 -1
 const flipVerticalState = ref(1)   // 1 或 -1
@@ -193,52 +201,62 @@ const viewerOptions = ref({
   zIndex: 9999       // 设置高z-index
 })
 
-// 方法
-const handleImageLoad = async () => {
-  loading.value = false
-  error.value = false
-
-  await nextTick()
-  viewerInstance.value?.update?.()
-  viewerInstance.value?.view?.(0)
+function clearPendingImage() {
+  if (pendingImage.value) URL.revokeObjectURL(pendingImage.value.url)
+  pendingImage.value = undefined
 }
 
-const handleImageError = () => {
+function clearDisplayedImage() {
+  if (displayedImage.value) URL.revokeObjectURL(displayedImage.value.url)
+  displayedImage.value = undefined
+  viewerInstance.value = undefined
+}
+
+function handleImageError(entry?: ViewerImage) {
+  if (entry && entry !== pendingImage.value) return
+  clearPendingImage()
+  clearDisplayedImage()
   loading.value = false
   error.value = true
 }
 
-async function loadImageBlob(url?: string) {
-  if (imageObjectUrl) {
-    URL.revokeObjectURL(imageObjectUrl)
-    imageObjectUrl = undefined
-  }
-  viewerImageUrl.value = undefined
-  if (!url) return
+// 等 ViewerJS 完成渲染，再在同一次更新中替换旧图。
+function showImage(entry: ViewerImage) {
+  if (entry !== pendingImage.value) return
+  clearDisplayedImage()
+  displayedImage.value = entry
+  pendingImage.value = undefined
+  viewerInstance.value = entry.viewer
+  flipHorizontalState.value = 1
+  flipVerticalState.value = 1
+  loading.value = false
+}
+
+async function loadImageBlob(url: string, image: FileInfo | undefined, signal: AbortSignal) {
   try {
     let blob: Blob
-    const localPath = props.image?.localFile
+    const localPath = image?.localFile
     if (localPath && window.electronAPI?.fs?.readFileBytes) {
       const result = await window.electronAPI.fs.readFileBytes(localPath)
       if (!result.success || !result.data) throw new Error(result.message || 'Failed to read local image')
-      blob = new Blob([result.data], { type: props.image?.mimeType || 'application/octet-stream' })
+      blob = new Blob([result.data], { type: image?.mimeType || 'application/octet-stream' })
     } else {
-      const response = await fetch(url)
+      const response = await fetch(url, { signal })
       if (!response.ok) throw new Error(`Image request failed: ${response.status}`)
       blob = await response.blob()
     }
-    imageObjectUrl = URL.createObjectURL(blob)
-    viewerImageUrl.value = imageObjectUrl
+    if (signal.aborted) return
+    pendingImage.value = { url: URL.createObjectURL(blob), name: image?.name || '' }
   } catch (error) {
+    if (signal.aborted) return
     console.error('Failed to load image as blob:', error)
     handleImageError()
   }
 }
 
-// viewer 初始化回调
-const onViewerInited = (viewer: any) => {
-  viewerInstance.value = viewer
-  viewerInstance.value?.view?.(0)
+function onViewerInited(entry: ViewerImage, viewer: InlineViewer) {
+  entry.viewer = viewer
+  if (entry === displayedImage.value) viewerInstance.value = viewer
 }
 
 // v-viewer 操作方法
@@ -330,28 +348,22 @@ onUnmounted(() => {
   document.removeEventListener('fullscreenchange', handleDocumentFullscreenChange)
   resizeObserver?.disconnect()
   cancelAnimationFrame(resizeFrame)
-  if (imageObjectUrl) URL.revokeObjectURL(imageObjectUrl)
+  clearPendingImage()
+  clearDisplayedImage()
 })
 
-// 监听图片变化，重置状态
-watch(() => props.image, (newImage, oldImage) => {
-  if (newImage && newImage !== oldImage) {
-    // 只在真正切换图片时显示加载状态
-    if (!oldImage || newImage.id !== oldImage.id) {
-      loading.value = true
-      error.value = false
-    viewerInstance.value = null
-      // 重置翻转状态
-      flipHorizontalState.value = 1
-      flipVerticalState.value = 1
-    }
-  }
-}, { immediate: true })
-
-watch(imageUrl, (url) => {
+watch([imageUrl, () => props.image?.id], ([url], _, onCleanup) => {
+  clearPendingImage()
   loading.value = Boolean(url)
   error.value = false
-  void loadImageBlob(url)
+  if (!url) {
+    clearDisplayedImage()
+    return
+  }
+
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  void loadImageBlob(url, props.image, controller.signal)
 }, { immediate: true })
 
 </script>
@@ -369,18 +381,6 @@ watch(imageUrl, (url) => {
 :deep(.viewer-canvas > img) {
   border-radius: 0.5rem;
   object-fit: contain;
-  opacity: 1;
-  animation: viewer-image-fade-in 0.25s ease-in-out;
-}
-
-@keyframes viewer-image-fade-in {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
 }
 
 :deep(.viewer-backdrop) {

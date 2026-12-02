@@ -42,7 +42,8 @@ function configAt(index: number) {
 function refreshPaneRects() {
   nextTick(() => {
     const root = rootRef.value
-    if (!root) return
+    // 首页进入 KeepAlive 缓存时会暂时移出 DOM，保留上次测得的分屏位置。
+    if (!root?.getClientRects().length) return
     const rootRect = root.getBoundingClientRect()
     const next: Record<string, CSSProperties> = {}
     props.tabs.forEach((tab, index) => {

@@ -67,7 +67,8 @@
       </div>
 
       <!-- 酷滚动条：监听上方滚动容器，分组标注点承接原章节导航 -->
-      <Scrollbar :container="scrollContainerRef" :markers="scrollMarkers" @marker-select="handleMarkerSelect" />
+      <Scrollbar :container="scrollContainerRef" :markers="scrollMarkers" scroll-behavior="instant"
+        @marker-select="handleMarkerSelect" />
     </div>
 
     <!-- 收入文件夹动画覆盖层（选中素材点击文件夹时触发） -->

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'Home' })
-import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, nextTick, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted, onUnmounted, onActivated, nextTick, watch } from 'vue'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { useMediaQuery, useEventListener } from '@vueuse/core'
 
 // 布局组件
@@ -621,27 +621,22 @@ onMounted(async () => {
 // keep-alive 主内容滚动位置保持
 // ============================================
 const mainContentRef = ref<HTMLElement>()
-const savedScrollPositions = new Map<string, number>()
+const savedScrollPositions = new Map<HTMLElement, number>()
 
-onDeactivated(() => {
-  if (mainContentRef.value) {
-    mainContentRef.value.querySelectorAll('.overflow-y-auto, .overflow-auto').forEach((el, i) => {
-      savedScrollPositions.set(`main-${i}`, (el as HTMLElement).scrollTop)
-    })
-  }
+// KeepAlive 移出 DOM 后，滚动容器的 scrollTop 可能已读不到。
+onBeforeRouteLeave(() => {
+  savedScrollPositions.clear()
+  mainContentRef.value?.querySelectorAll<HTMLElement>('.overflow-y-auto, .overflow-auto').forEach(el => {
+    if (el.getClientRects().length) savedScrollPositions.set(el, el.scrollTop)
+  })
 })
 
-onActivated(() => {
-  nextTick(() => {
-    if (mainContentRef.value) {
-      mainContentRef.value.querySelectorAll('.overflow-y-auto, .overflow-auto').forEach((el, i) => {
-        const key = `main-${i}`
-        if (savedScrollPositions.has(key)) {
-          (el as HTMLElement).scrollTop = savedScrollPositions.get(key)!
-        }
-      })
-    }
-  })
+onActivated(async () => {
+  await nextTick()
+  for (const [el, scrollTop] of savedScrollPositions) {
+    if (mainContentRef.value?.contains(el)) el.scrollTop = scrollTop
+  }
+  savedScrollPositions.clear()
 })
 
 // ============================================

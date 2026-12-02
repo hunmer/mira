@@ -101,6 +101,12 @@ export async function imagePreviewNavigation(): Promise<{
   }
 
   // 3) 双击打开预览 → hash 进入 *-preview 路由，图片预览根节点 .image-preview-view 出现
+  const scrollContainer = target.item.closest<HTMLElement>('.media-scroll-hide')
+  if (scrollContainer) {
+    const maxScrollTop = scrollContainer.scrollHeight - scrollContainer.clientHeight
+    scrollContainer.scrollTop = Math.min(120, maxScrollTop)
+  }
+  const scrollTopBeforePreview = scrollContainer?.scrollTop ?? 0
   await user.dblClick(target.item)
   await waitFor(() => {
     if (!PREVIEW_HASH_RE.test(window.location.hash)) {
@@ -159,6 +165,11 @@ export async function imagePreviewNavigation(): Promise<{
     if (PREVIEW_HASH_RE.test(window.location.hash)) throw new Error('preview route did not exit')
     if (getPreviewRoot()) throw new Error('image preview DOM still rendered after exiting')
     if (!document.querySelector('.media-list-view')) throw new Error('media list view did not come back after exiting the preview')
+    if (scrollTopBeforePreview > 0 && scrollContainer && (
+      !scrollContainer.isConnected || Math.abs(scrollContainer.scrollTop - scrollTopBeforePreview) > 1
+    )) {
+      throw new Error(`media scroll position was not restored (expected ${scrollTopBeforePreview}, got ${scrollContainer.scrollTop})`)
+    }
   }, { timeout: 10_000 })
   const exitedToGrid = true
 

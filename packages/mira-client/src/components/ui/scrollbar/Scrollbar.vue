@@ -176,6 +176,8 @@ interface Props {
   settings?: ScrollbarSettingsOverrides
   /** 右侧占位轨道宽度 px */
   trackWidth?: number
+  /** 点击轨道或底部箭头时的滚动方式 */
+  scrollBehavior?: ScrollBehavior
   /** 标注点列表（如分组章节），点击触发 marker-select */
   markers?: ScrollbarMarker[]
 }
@@ -184,6 +186,7 @@ const props = withDefaults(defineProps<Props>(), {
   container: null,
   settings: undefined,
   trackWidth: 34,
+  scrollBehavior: "smooth",
   markers: undefined,
 })
 
@@ -340,22 +343,21 @@ const getScrollPositionForDot = (container: HTMLElement, dot: number, count: num
   return fraction * maxScroll
 }
 
+const scrollToPosition = (container: HTMLElement, top: number) => {
+  container.scrollTo({
+    top,
+    behavior: reduceMotion.matches ? "instant" : props.scrollBehavior,
+  })
+}
+
 const scrollToDot = (dot: number) => {
   const container = props.container
-  if (!container) return
-  container.scrollTo({
-    top: getScrollPositionForDot(container, dot, dotCount.value),
-    behavior: reduceMotion.matches ? "auto" : "smooth",
-  })
+  if (container) scrollToPosition(container, getScrollPositionForDot(container, dot, dotCount.value))
 }
 
 const scrollToBottom = () => {
   const container = props.container
-  if (!container) return
-  container.scrollTo({
-    top: container.scrollHeight,
-    behavior: reduceMotion.matches ? "auto" : "smooth",
-  })
+  if (container) scrollToPosition(container, container.scrollHeight)
 }
 
 // 点击轨道：tracking 态下跳到最近点；命中标注点则仅触发 marker-select
