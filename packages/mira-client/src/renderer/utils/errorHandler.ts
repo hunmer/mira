@@ -123,6 +123,17 @@ export function setupGlobalErrorHandler() {
 
   // 处理全局 JavaScript 错误
   window.addEventListener('error', (event) => {
+    // 浏览器将本帧未送达的尺寸通知延后处理，并发送不带异常对象的 ErrorEvent。
+    if (
+      event.isTrusted &&
+      event.error == null &&
+      event.message === 'ResizeObserver loop completed with undelivered notifications.'
+    ) {
+      event.preventDefault()
+      console.warn(event.message)
+      return
+    }
+
     console.error('Global error:', event.error)
     reportErrorToLogger('Global error', event.error || event.message)
   })
